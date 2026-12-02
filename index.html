@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>점심 룰렛</title>
+<style>
+:root{--bg:#faf9f5;--text:#1f1e1d;--muted:#6b6a65;--line:rgba(0,0,0,.12);--chip:#efede6;--danger:#a32d2d;--btn:#1f1e1d;--btnText:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#262624;--text:#f0eee6;--muted:#a8a69e;--line:rgba(255,255,255,.14);--chip:#363633;--danger:#f09595;--btn:#f0eee6;--btnText:#1f1e1d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:440px;padding:24px 16px 40px;display:flex;flex-direction:column;align-items:center;gap:16px}
+h1{font-size:22px;font-weight:500;margin:0}
+canvas{width:320px;height:320px;max-width:100%}
+#result{font-size:22px;font-weight:500;min-height:34px;text-align:center}
+button,input{font:inherit;color:inherit}
+#spin{background:var(--btn);color:var(--btnText);border:none;border-radius:8px;padding:10px 32px;font-size:16px;cursor:pointer}
+#spin:active{transform:scale(.98)}
+section{width:100%;border-top:1px solid var(--line);padding-top:14px}
+#chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--chip);border-radius:8px;padding:4px 6px 4px 10px;font-size:14px}
+.chip button{border:none;background:transparent;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:2px 6px}
+.row{display:flex;gap:8px}
+input{flex:1;min-width:0;height:38px;border:1px solid var(--line);border-radius:8px;background:transparent;padding:0 10px}
+#add{border:1px solid var(--line);background:transparent;border-radius:8px;padding:0 16px;cursor:pointer}
+#msg{font-size:13px;color:var(--danger);min-height:18px;margin-top:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>점심 룰렛</h1>
+<canvas id="wheel" role="img" aria-label="점심 메뉴 룰렛"></canvas>
+<div id="result" aria-live="polite">오늘 점심은?</div>
+<button id="spin">돌리기</button>
+<section>
+<div id="chips"></div>
+<div class="row">
+<input id="newItem" type="text" placeholder="예: 부대찌개" aria-label="메뉴 이름">
+<button id="add">추가</button>
+</div>
+<div id="msg"></div>
+</section>
+</main>
+<script>
+var items=['김치찌개','제육볶음','비빔밥','칼국수','순두부찌개','돈까스','짜장면','국밥','회덮밥','물회'];
+try{var saved=JSON.parse(localStorage.getItem('lunchItems')||'null');if(Array.isArray(saved)&&saved.length>=2)items=saved;}catch(e){}
+function save(){try{localStorage.setItem('lunchItems',JSON.stringify(items));}catch(e){}}
+var cols=[['#CECBF6','#3C3489'],['#9FE1CB','#085041'],['#F5C4B3','#712B13'],['#FAC775','#633806'],['#B5D4F4','#0C447C'],['#F4C0D1','#72243E']];
+var cv=document.getElementById('wheel'),ctx=cv.getContext('2d');
+var S=320,dpr=window.devicePixelRatio||1;
+cv.width=S*dpr;cv.height=S*dpr;ctx.scale(dpr,dpr);
+var rot=0,spinning=false,TAU=Math.PI*2;
+function draw(){
+  ctx.clearRect(0,0,S,S);
+  var n=items.length,arc=TAU/n,cx=S/2,cy=S/2,r=S/2-14;
+  for(var i=0;i<n;i++){
+    var a0=rot+i*arc,a1=a0+arc,c=cols[i%cols.length];
+    if(i===n-1&&n>1&&(i%cols.length)===0)c=cols[1];
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,r,a0,a1);ctx.closePath();
+    ctx.fillStyle=c[0];ctx.fill();
+    ctx.strokeStyle='#ffffff';ctx.lineWidth=2;ctx.stroke();
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(a0+arc/2);
+    ctx.fillStyle=c[1];ctx.font='500 15px sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';
+    ctx.fillText(items[i],r-14,0);ctx.restore();
+  }
+  ctx.beginPath();ctx.arc(cx,cy,22,0,TAU);ctx.fillStyle='#ffffff';ctx.fill();
+  ctx.strokeStyle='#B4B2A9';ctx.lineWidth=1;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(cx-11,2);ctx.lineTo(cx+11,2);ctx.lineTo(cx,26);ctx.closePath();
+  ctx.fillStyle='#A32D2D';ctx.fill();
+}
+function pick(){
+  var n=items.length,arc=TAU/n;
+  var p=((-Math.PI/2-rot)%TAU+TAU)%TAU;
+  return Math.floor(p/arc)%n;
+}
+function msg(t){document.getElementById('msg').textContent=t;}
+function spin(){
+  if(spinning)return;
+  if(items.length<2){msg('메뉴를 2개 이상 넣어주세요.');return;}
+  spinning=true;msg('');
+  document.getElementById('result').textContent='두근두근…';
+  var start=rot,total=TAU*(5+Math.random()*2)+Math.random()*TAU,dur=4200,t0=null;
+  function step(t){
+    if(t0===null)t0=t;
+    var k=Math.min((t-t0)/dur,1),e=1-Math.pow(1-k,3);
+    rot=start+total*e;draw();
+    if(k<1){requestAnimationFrame(step);}
+    else{spinning=false;document.getElementById('result').textContent='오늘 점심은 '+items[pick()]+'!';}
+  }
+  requestAnimationFrame(step);
+}
+function renderChips(){
+  var box=document.getElementById('chips');box.innerHTML='';
+  items.forEach(function(it,i){
+    var s=document.createElement('span');s.className='chip';
+    s.appendChild(document.createTextNode(it));
+    var b=document.createElement('button');
+    b.setAttribute('aria-label',it+' 삭제');b.textContent='×';
+    b.onclick=function(){
+      if(spinning)return;
+      if(items.length<=2){msg('메뉴는 최소 2개가 필요해요.');return;}
+      items.splice(i,1);msg('');save();renderChips();draw();
+    };
+    s.appendChild(b);box.appendChild(s);
+  });
+}
+function addItem(){
+  if(spinning)return;
+  var inp=document.getElementById('newItem'),v=inp.value.trim();
+  if(!v){msg('메뉴 이름을 입력해 주세요.');return;}
+  if(items.indexOf(v)>=0){msg('이미 있는 메뉴예요.');return;}
+  if(items.length>=16){msg('메뉴는 최대 16개까지 넣을 수 있어요.');return;}
+  items.push(v);inp.value='';msg('');save();renderChips();draw();
+}
+document.getElementById('spin').onclick=spin;
+document.getElementById('add').onclick=addItem;
+document.getElementById('newItem').addEventListener('keydown',function(e){if(e.key==='Enter')addItem();});
+document.getElementById('newItem').addEventListener('input',function(){msg('');});
+renderChips();draw();
+</script>
+</body>
+</html>
